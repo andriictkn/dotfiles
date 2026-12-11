@@ -60,11 +60,31 @@ loc ts tsx
 
 ## Startup time
 
-Should be under 100ms (median of ten runs):
+A new tab should reach its prompt in under 100ms. To see where the time goes:
 
 ```bash
-for i in {1..10}; do /usr/bin/time zsh -i -c exit; done 2>&1 | awk '/real/ {print $1}' | sort -n | sed -n 5,6p
+zsh-profile
 ```
+
+It starts eleven shells in a pseudo-terminal, the way your terminal opens a tab, and prints:
+
+- **NEW TAB**: time to the first prompt (median and p90 of ten runs, plus the cold first run), which program launched the shell, and the `login` step if your terminal uses one.
+- **ZSH SECTIONS**: time per block of `.zshenv` and `.zshrc`, including subprocesses such as `mise activate`, then each precmd hook and the prompt render. `<` marks 10ms or more.
+- **PER PROMPT**: what every Enter costs in the current directory, and starship's modules taking 1ms or more.
+- **CHECKS**: things that slow a shell down over time, such as an uncompiled completion dump, lines installers added to `~/.zprofile`, or duplicate PATH entries.
+
+```text
+NEW TAB  time to first prompt: 117.7ms, median of 10 runs
+  budget 100ms: over by 18ms
+  launched by: <your terminal> via login
+...
+ZSH SECTIONS  median run, 117.7ms; < marks 10ms or more
+  completion (compinit)                     15.4ms  ####### <
+  mise                                      34.9ms  ################ <
+...
+```
+
+`zsh-profile -n 20` measures more runs; `zsh-profile --json` prints the same data as JSON. Sections come from `_zt <name>` lines in `.zshenv` and `.zshrc`, which record a timestamp only while `zsh-profile` runs; add one above a new block to give it its own row.
 
 ## Uninstall
 

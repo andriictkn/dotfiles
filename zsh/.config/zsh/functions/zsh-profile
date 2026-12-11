@@ -1,0 +1,352 @@
+#!/usr/bin/env zsh
+# zsh-profile [-n N] [--json]: show where a new terminal tab's startup time goes.
+# Starts N+1 real shells in a pseudo-terminal, the way a terminal tab does,
+# and reads the section markers (_zt) that .zshenv and .zshrc record when
+# ZSH_PROFILE is set. The first run is reported as the cold run. Changes no files.
+emulate -L zsh
+setopt extended_glob
+zmodload zsh/datetime
+zmodload -F zsh/stat b:zstat
+
+local -i runs=10 json=0 budget=100
+while (( $# )); do
+  case $1 in
+    -n)
+      if [[ $2 != <1-> ]]; then
+        print -u2 'zsh-profile: -n needs a positive number'
+        return 2
+      fi
+      runs=$2; shift 2 ;;
+    --json) json=1; shift ;;
+    -h|--help)
+      print 'usage: zsh-profile [-n N] [--json]'
+      print '  -n N    measure N shells after one cold run (default 10)'
+      print '  --json  print the measurements as JSON'
+      return 0 ;;
+    *)
+      print -u2 "zsh-profile: unknown option: $1"
+      print -u2 'usage: zsh-profile [-n N] [--json]'
+      return 2 ;;
+  esac
+done
+
+if (( ! $+commands[script] )); then
+  print -u2 'zsh-profile: needs the `script` command to run shells in a terminal'
+  return 1
+fi
+
+# --- Launch path: which program started this shell, and through login? ------
+# Walk up the parent processes past shells and login; the first other process
+# is the launcher. No terminal names are matched.
+local terminal='' launch_source=process ppid comm name
+local -i via_login=0 depth=0 pid=$$
+while (( pid > 1 && depth++ < 30 )); do
+  read -r ppid comm <<< "$(ps -o ppid=,comm= -p $pid 2>/dev/null)"
+  [[ -n $comm ]] || break
+  name=${${comm:t}#-}
+  case $name in
+    login) via_login=1 ;;
+    zsh|bash|sh|dash|ksh|fish|tcsh|csh|script|sudo|su) ;;
+    *) (( pid != $$ )) && { terminal=$name; break } ;;
+  esac
+  pid=$ppid
+done
+if [[ -z $terminal ]]; then
+  if [[ -n $TERM_PROGRAM ]]; then
+    terminal=$TERM_PROGRAM launch_source=TERM_PROGRAM
+  else
+    terminal=unknown launch_source=unknown
+  fi
+fi
+
+# --- Runs ---------------------------------------------------------------------
+local tmp=$(mktemp -d "${TMPDIR:-/tmp}/zsh-profile.XXXXXX") || return 1
+{
+  # Sourced at the end of .zshrc in each profiled shell. Puts a marker before
+  # each precmd hook, records the first prompt, presses Enter once on an empty
+  # line to measure a normal prompt, then exits.
+  print -r -- '
+autoload -Uz add-zle-hook-widget
+() {
+  local -a wrapped; local -i i; local f
+  for (( i = 1; i <= $#precmd_functions; i++ )); do
+    f=$precmd_functions[i]
+    functions[_zp_h$i]="(( \${precmd_functions[(Ie)${(q)f}]} )) && _zt ${(q):-hook $f}"
+    wrapped+=(_zp_h$i $f)
+  done
+  functions[_zp_hend]="_zt hooks-end"
+  precmd_functions=($wrapped _zp_hend)
+}
+typeset -gi _zp_n=0
+_zp_line_init() {
+  if (( ++_zp_n == 1 )); then
+    _zt prompt; _zt enter; BUFFER=" "; zle .accept-line
+  else
+    _zt prompt2; exit
+  fi
+}
+add-zle-hook-widget line-init _zp_line_init
+' >| $tmp/hook.zsh
+
+  local zsh_bin=$SHELL
+  [[ ${zsh_bin:t} == zsh ]] || zsh_bin=${commands[zsh]:-/bin/zsh}
+  local -a shell_args=(-i)
+  [[ -o login ]] && shell_args=(-l -i)
+
+  local login_status=none   # none | measured | failed
+  (( via_login )) && login_status=measured
+
+  local -a totals logs
+  local -i i ok
+  local start log
+  local -a lines
+  for (( i = 0; i <= runs; i++ )); do
+    : >| $tmp/m
+    start=$EPOCHREALTIME
+    if [[ $login_status == measured ]]; then
+      ZSH_PROFILE=$tmp/m ZSH_PROFILE_HOOK=$tmp/hook.zsh \
+        script -q /dev/null login -flp $USER $zsh_bin $shell_args </dev/null >/dev/null 2>&1
+    else
+      ZSH_PROFILE=$tmp/m ZSH_PROFILE_HOOK=$tmp/hook.zsh \
+        script -q /dev/null $zsh_bin $shell_args </dev/null >/dev/null 2>&1
+    fi
+    lines=("${(@f)$(<$tmp/m)}")
+    ok=0
+    [[ -n ${lines[(r)prompt2 *]} ]] && ok=1
+    if (( ! ok )) && [[ $login_status == measured ]]; then
+      # login could not start a shell: fall back to starting zsh directly.
+      login_status=failed
+      (( i-- ))
+      continue
+    fi
+    if (( ! ok )); then
+      print -u2 'zsh-profile: a profiled shell did not reach its prompt'
+      print -u2 "  markers seen: ${(j:, :)${lines%% *}:-none}"
+      return 1
+    fi
+    log="start $start"$'\n'${(F)lines}
+    totals+=($(( (${${lines[(r)prompt *]}##* } - start) * 1000 )))
+    logs+=($log)
+  done
+
+  # --- Statistics: nearest-rank median and p90 over runs 2..N+1 ---------------
+  local cold=$totals[1]
+  local -a measured=(${totals[2,-1]}) order
+  local -i k
+  # Zero-padded keys sort correctly as text; (n) misorders decimals.
+  for (( k = 1; k <= $#measured; k++ )); do order+=("$(printf '%012.3f' $measured[k]) $k"); done
+  order=(${(o)order})
+  local -i mid=$(( ($#order + 1) / 2 )) p90i=$(( ($#order * 9 + 9) / 10 ))
+  local median=$measured[${order[mid]##* }] p90=$measured[${order[p90i]##* }]
+  local -i median_run=$(( ${order[mid]##* } + 1 ))   # index into logs
+
+  # --- Sections of the median run ----------------------------------------------
+  # Each section runs from its marker to the next one. Markers before "prompt"
+  # are startup; from "enter" to "prompt2" is a normal prompt after Enter.
+  local -a names times
+  local l
+  for l in "${(@f)logs[median_run]}"; do
+    names+=("${l% *}"); times+=("${l##* }")
+  done
+  local -a sec_name sec_ms pp_name pp_ms
+  local login_ms=''
+  local -i phase=0
+  for (( k = 1; k < $#names; k++ )); do
+    case $names[k] in
+      prompt) phase=1; continue ;;
+      prompt2) break ;;
+    esac
+    if (( phase == 0 )); then
+      sec_name+=($names[k]); sec_ms+=($(( (times[k+1] - times[k]) * 1000 )))
+    else
+      pp_name+=($names[k]); pp_ms+=($(( (times[k+1] - times[k]) * 1000 )))
+    fi
+  done
+  local pp_total=$(( (times[${names[(i)prompt2]}] - times[${names[(i)enter]}]) * 1000 ))
+  [[ $login_status == measured ]] && login_ms=$sec_ms[1]
+
+  # Readable labels for the markers in .zshenv and .zshrc; unknown ones show as is.
+  local -A label=(
+    start         'process start'
+    zshenv        '.zshenv'
+    system        '/etc/zprofile, ~/.zprofile, /etc/zshrc'
+    zshrc         '.zshrc setup'
+    history       'history'
+    completion    'completion (compinit)'
+    functions     'own functions, aliases'
+    mise          'mise'
+    autosuggestions 'autosuggestions'
+    keys          'key bindings'
+    fzf           'fzf key bindings'
+    starship      'starship init'
+    highlighting  'syntax highlighting'
+    end           '~/.zlogin, line editor start'
+    hooks-end     'prompt render, line editor'
+    enter         'run the command (an empty line)'
+  )
+  [[ $login_status == measured ]] && label[start]='login (+ process start)'
+  _zp_label() {
+    if [[ $1 == hook\ * ]]; then print -r -- "precmd ${1#hook }"
+    else print -r -- "${label[$1]:-$1}"; fi
+  }
+
+  # --- Starship modules in this directory ---------------------------------------
+  local -a mod_name mod_ms
+  if (( $+commands[starship] )) && [[ $PROMPT == *starship* ]]; then
+    local m v
+    for l in "${(@f)$(starship timings 2>/dev/null)}"; do
+      l=${l//$'\e'\[[0-9;]#m/}
+      if [[ $l == (#b)[[:space:]]#([a-z_0-9]##)[[:space:]]##-[[:space:]]##([0-9.]##)(ms|s)[[:space:]]##-* ]]; then
+        m=$match[1] v=$match[2]
+        [[ $match[3] == s ]] && v=$(( v * 1000 ))
+        (( v >= 1 )) && { mod_name+=($m); mod_ms+=($v) }
+      fi
+    done
+  fi
+
+  # --- Health checks: read-only ----------------------------------------------------
+  local -a chk_status chk_name chk_msg
+  _zp_check() { chk_status+=($1); chk_name+=($2); chk_msg+=($3) }
+
+  local dump=${XDG_CACHE_HOME:-$HOME/.cache}/zsh/zcompdump
+  if [[ -f $dump ]]; then
+    local -i age=$(( (EPOCHSECONDS - $(zstat +mtime $dump)) / 86400 ))
+    if [[ -f $dump.zwc && ! $dump -nt $dump.zwc ]]; then
+      _zp_check OK compdump "completion dump is compiled, rebuilt ${age}d ago"
+    else
+      _zp_check WARN compdump "completion dump is not compiled (no up-to-date .zwc)"
+    fi
+    (( age > 7 )) && _zp_check INFO compdump "completion dump was last rebuilt ${age}d ago"
+  else
+    _zp_check INFO compdump "no completion dump at ${dump/#$HOME/~}"
+  fi
+
+  local f
+  local -i n
+  for f in ~/.zprofile ~/.zlogin; do
+    n=0
+    [[ -r $f ]] && n=${#${(f)"$(<$f)"}:#[[:space:]]#}
+    if (( n )); then
+      _zp_check INFO ${f:t} "${f/#$HOME/~} has $n line(s), run by every login shell"
+    else
+      _zp_check OK ${f:t} "${f/#$HOME/~} is empty or absent"
+    fi
+  done
+
+  local -A seen
+  local -a dups
+  for f in $path; do
+    (( seen[$f]++ )) && dups+=($f)
+  done
+  if (( $#dups )); then
+    for f in ${(u)dups}; do _zp_check WARN path "PATH lists ${f/#$HOME/~} more than once"; done
+  else
+    _zp_check OK path "PATH has $#path entries, no duplicates"
+  fi
+
+  if (( via_login )); then
+    if [[ -e ~/.hushlogin ]]; then
+      _zp_check OK hushlogin "~/.hushlogin exists: login skips the last-login lookup"
+    else
+      _zp_check INFO hushlogin "no ~/.hushlogin: login looks up your last login on every tab"
+    fi
+  fi
+
+  # --- Output -------------------------------------------------------------------
+  local launch_how=directly
+  (( via_login )) && launch_how='via login'
+  [[ $launch_source == unknown ]] && launch_how=''
+
+  if (( json )); then
+    _zp_js() { local s=${1//\\/\\\\}; s=${s//\"/\\\"}; print -rn -- "\"$s\"" }
+    _zp_num() { printf '%.1f' $1 }
+    local -a parts
+    print -rn -- '{"launch":{"terminal":'; _zp_js $terminal
+    print -rn -- ',"via_login":'; (( via_login )) && print -n true || print -n false
+    print -rn -- ',"source":'; _zp_js $launch_source
+    print -rn -- '},"runs":'$runs',"budget_ms":'$budget
+    print -rn -- ',"first_prompt_ms":{"median":'; _zp_num $median
+    print -rn -- ',"p90":'; _zp_num $p90; print -rn -- ',"cold":'; _zp_num $cold; print -rn -- '}'
+    print -rn -- ',"login":'
+    case $login_status in
+      measured) print -rn -- '{"measured":true,"ms":'; _zp_num $login_ms; print -rn -- '}' ;;
+      failed) print -rn -- '{"measured":false,"ms":null}' ;;
+      *) print -rn -- null ;;
+    esac
+    print -rn -- ',"sections":['
+    for (( k = 1; k <= $#sec_name; k++ )); do
+      (( k > 1 )) && print -n ,
+      print -rn -- '{"name":'; _zp_js $sec_name[k]; print -rn -- ',"label":'; _zp_js "$(_zp_label $sec_name[k])"
+      print -rn -- ',"ms":'; _zp_num $sec_ms[k]; print -rn -- '}'
+    done
+    print -rn -- '],"per_prompt":{"dir":'; _zp_js $PWD; print -rn -- ',"total_ms":'; _zp_num $pp_total
+    print -rn -- ',"steps":['
+    for (( k = 1; k <= $#pp_name; k++ )); do
+      (( k > 1 )) && print -n ,
+      print -rn -- '{"name":'; _zp_js $pp_name[k]; print -rn -- ',"label":'; _zp_js "$(_zp_label $pp_name[k])"
+      print -rn -- ',"ms":'; _zp_num $pp_ms[k]; print -rn -- '}'
+    done
+    print -rn -- '],"starship_modules":['
+    for (( k = 1; k <= $#mod_name; k++ )); do
+      (( k > 1 )) && print -n ,
+      print -rn -- '{"name":'; _zp_js $mod_name[k]; print -rn -- ',"ms":'; _zp_num $mod_ms[k]; print -rn -- '}'
+    done
+    print -rn -- ']},"checks":['
+    for (( k = 1; k <= $#chk_name; k++ )); do
+      (( k > 1 )) && print -n ,
+      print -rn -- '{"status":'; _zp_js $chk_status[k]; print -rn -- ',"name":'; _zp_js $chk_name[k]
+      print -rn -- ',"message":'; _zp_js $chk_msg[k]; print -rn -- '}'
+    done
+    print -r -- ']}'
+    return 0
+  fi
+
+  # Text report: ASCII only, at most 72 columns.
+  _zp_fit() { (( ${#1} <= $2 )) && print -r -- $1 || print -r -- "...${1[-($2-3),-1]}" }
+  _zp_row() {  # label ms [bar]
+    local bar=''
+    if (( $#@ > 2 )); then
+      local -i w=$(( $2 / 2 )); (( w > 16 )) && w=16
+      bar=${(l:w::#:):-}
+      (( $2 >= 10 )) && bar+=' <'
+    fi
+    printf '  %-38s %7.1fms%s\n' "$(_zp_fit $1 38)" $2 "${bar:+  $bar}"
+  }
+
+  local verdict='within budget'
+  (( median > budget )) && verdict="over by $(printf '%.0f' $(( median - budget )))ms"
+  print "NEW TAB  time to first prompt: $(printf '%.1f' $median)ms, median of $runs runs"
+  print "  budget ${budget}ms: $verdict"
+  print -r -- "  launched by: $(_zp_fit $terminal 30)${launch_how:+ $launch_how}${${launch_source:#process}:+ (from $launch_source)}"
+  printf '  %-38s %7.1fms\n' 'p90' $p90
+  printf '  %-38s %7.1fms\n' 'cold first run (not in the median)' $cold
+  case $login_status in
+    measured) printf '  %-38s %7.1fms\n' 'login step (included above)' $login_ms ;;
+    failed) printf '  %-38s %11s\n' 'login step' 'not measured' ;;
+  esac
+  print
+  print "ZSH SECTIONS  median run, $(printf '%.1f' $median)ms; < marks 10ms or more"
+  for (( k = 1; k <= $#sec_name; k++ )); do
+    _zp_row "$(_zp_label $sec_name[k])" $sec_ms[k] bar
+  done
+  print
+  print -r -- "PER PROMPT  every Enter, in $(_zp_fit "${PWD/#$HOME/~}" 34): $(printf '%.1f' $pp_total)ms"
+  for (( k = 1; k <= $#pp_name; k++ )); do
+    _zp_row "$(_zp_label $pp_name[k])" $pp_ms[k]
+  done
+  if (( $#mod_name )); then
+    print '  starship modules taking 1ms or more:'
+    for (( k = 1; k <= $#mod_name; k++ )); do
+      _zp_row "  $mod_name[k]" $mod_ms[k]
+    done
+  fi
+  print
+  print CHECKS
+  for (( k = 1; k <= $#chk_name; k++ )); do
+    printf '  %-5s %s\n' $chk_status[k] "$(_zp_fit $chk_msg[k] 63)"
+  done
+  return 0
+} always {
+  [[ -d $tmp ]] && rm -f -- $tmp/*(N) && rmdir -- $tmp
+  unfunction _zp_label _zp_check _zp_js _zp_num _zp_fit _zp_row 2>/dev/null
+}
