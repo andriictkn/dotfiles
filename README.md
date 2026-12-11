@@ -2,6 +2,9 @@
 
 A small, fast zsh setup for macOS: suggestions from history, a smart Tab key, fuzzy search, a starship prompt, and mise for Node, Java and Bun. Each folder is linked into `~` with [GNU stow](https://www.gnu.org/software/stow/).
 
+<img width="1606" height="1570" alt="image" src="https://github.com/user-attachments/assets/371da00a-12d8-460c-baab-9e4be466ebef" />
+
+
 ## Install
 
 On an Apple Silicon Mac, paste into Terminal:
