@@ -1,5 +1,7 @@
 # Interactive shells only. Keep it small: target is < 100ms to a prompt.
 
+(( $+functions[_zt] )) || _zt() { }  # markers for zsh-profile, defined in .zshenv
+_zt zshrc
 # macOS's /etc/zprofile runs path_helper for login shells, which moves the
 # system directories ahead of ours. Put ours back in front.
 path=($HOME/.local/bin $HOMEBREW_PREFIX/bin $HOMEBREW_PREFIX/sbin $path)
@@ -19,6 +21,7 @@ _cached_eval() {
   source $file
 }
 
+_zt history
 # --- History ---------------------------------------------------------------
 HISTFILE=$HOME/.zsh_history
 HISTSIZE=100000
@@ -30,6 +33,7 @@ setopt HIST_SAVE_NO_DUPS
 setopt HIST_IGNORE_SPACE      # ` cmd` is not saved
 setopt HIST_REDUCE_BLANKS
 
+_zt completion
 # --- Completion --------------------------------------------------------------
 fpath=(
   $HOME/.config/zsh/functions
@@ -49,19 +53,23 @@ fi
 zstyle ':completion:*' menu select
 zstyle ':completion:*' matcher-list 'm:{a-z}={A-Za-z}'
 
+_zt functions
 # Own functions: one file per function in ~/.config/zsh/functions, loaded on first use.
 autoload -Uz $HOME/.config/zsh/functions/*(N-.:t)
 
 [[ -r $HOME/.config/zsh/aliases.zsh ]] && source $HOME/.config/zsh/aliases.zsh
 
+_zt mise
 # --- Toolchains ----------------------------------------------------------------
 # Not cached: its output embeds the PATH of the moment.
 eval "$(mise activate zsh)"
 
+_zt autosuggestions
 # --- Typing aids ---------------------------------------------------------------
 ZSH_AUTOSUGGEST_STRATEGY=(history completion)
 source $HOMEBREW_PREFIX/share/zsh-autosuggestions/zsh-autosuggestions.zsh
 
+_zt keys
 # Tab: accept the shown suggestion, otherwise complete. Shift-Tab: always complete.
 _smart_tab() {
   if [[ -n $POSTDISPLAY ]]; then
@@ -84,13 +92,20 @@ bindkey '^[OA' up-line-or-beginning-search
 bindkey '^[[B' down-line-or-beginning-search
 bindkey '^[OB' down-line-or-beginning-search
 
+_zt fzf
 # Ctrl-R history, Ctrl-T file, Alt-C directory.
 [[ -o zle ]] && source $HOMEBREW_PREFIX/opt/fzf/shell/key-bindings.zsh
 
+_zt starship
 # --- Prompt --------------------------------------------------------------------
 _cached_eval starship starship init zsh --print-full-init
 
+_zt highlighting
 # Must be last.
 source $HOMEBREW_PREFIX/share/zsh-fast-syntax-highlighting/fast-syntax-highlighting.plugin.zsh
 
 unset _zcompdump
+_zt end
+
+# zsh-profile's hook: records when the first prompt is drawn. Set only by it.
+[[ -n $ZSH_PROFILE_HOOK ]] && source $ZSH_PROFILE_HOOK
