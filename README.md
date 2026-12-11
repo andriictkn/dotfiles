@@ -4,13 +4,31 @@ A small, fast zsh setup for macOS: suggestions from history, a smart Tab key, fu
 
 ## Install
 
-Install [Homebrew](https://brew.sh) (it brings git), clone this repository, then:
+On an Apple Silicon Mac, paste into Terminal:
 
 ```bash
-./bootstrap.sh
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/andriictkn/dotfiles/main/install.sh)"
 ```
 
-It installs the `Brewfile`, links the config into `~`, asks for your git name and email, installs Node, Java and Bun, and caches Bun's completions. It never overwrites a file: if one is in the way, it names it and stops. Running it again is safe; do so after upgrading Bun to refresh its completions.
+It asks where to clone the dotfiles (Enter for `~/.dotfiles`; `~/…` and paths relative to your home folder work too), installs [Homebrew](https://brew.sh) if it is missing, clones this repository over https and runs its `bootstrap.sh`. To skip the question, set the folder first:
+
+```bash
+DOTFILES_DIR=~/code/dotfiles /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/andriictkn/dotfiles/main/install.sh)"
+```
+
+If that folder already holds this repository, it is updated with `git pull --ff-only`; any other non-empty folder is left alone and the installer stops. At the end it prints the command to switch the clone to SSH once you have a key.
+
+To read the script before running it:
+
+```bash
+curl -fsSLo install.sh https://raw.githubusercontent.com/andriictkn/dotfiles/main/install.sh
+less install.sh
+bash install.sh
+```
+
+Or by hand: clone this repository anywhere, then run `./bootstrap.sh` in it. It installs Homebrew if needed.
+
+`bootstrap.sh` installs the `Brewfile`, links the config into `~`, asks for your git name and email, installs Node, Java and Bun, and caches Bun's completions. It never overwrites a file: if one is in the way, it names it and stops. Running it again is safe; do so after upgrading Bun to refresh its completions.
 
 ## What's inside
 
