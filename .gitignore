@@ -1,0 +1,3 @@
+.DS_Store
+# Local-only Claude Code settings
+.claude/settings.local.json

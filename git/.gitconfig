@@ -1,0 +1,10 @@
+# Name and email live in ~/.gitconfig.local (not in this repository);
+# bootstrap.sh asks for them.
+[include]
+	path = ~/.gitconfig.local
+[init]
+	defaultBranch = main
+[pull]
+	rebase = true
+[push]
+	autoSetupRemote = true

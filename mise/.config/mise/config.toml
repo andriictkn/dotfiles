@@ -1,0 +1,11 @@
+[tools]
+node = "lts"
+java = "temurin-25"
+bun = "latest"
+
+[settings]
+# Read .nvmrc / .node-version / .java-version / .bun-version in projects.
+idiomatic_version_file_enable_tools = ["node", "java", "bun"]
+# Only the active version's bin dir on PATH, no shims directory beside it,
+# so `which -a node` lists one Node.
+activate_shims = false
