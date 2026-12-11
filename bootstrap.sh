@@ -13,7 +13,13 @@ die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
 # --- Homebrew -----------------------------------------------------------------
 BREW=$(command -v brew || echo /opt/homebrew/bin/brew)
-[[ -x $BREW ]] || die "Homebrew is required. Install it from https://brew.sh and run this again."
+if [[ ! -x $BREW ]]; then
+  say "Installing Homebrew"
+  [[ -t 0 ]] || export NONINTERACTIVE=1  # no terminal to answer its prompts
+  /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+  BREW=/opt/homebrew/bin/brew
+  [[ -x $BREW ]] || die "Homebrew did not install; see its messages above."
+fi
 eval "$("$BREW" shellenv)"
 
 say "Installing packages from Brewfile"
