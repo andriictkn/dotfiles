@@ -43,8 +43,8 @@
 
 ## 7. Integration checks
 
-- [ ] 7.1 Measure startup with ten `zsh -i -c exit` runs and verify the median is under 100ms (use `zprof` to find the cost if not)
-- [ ] 7.2 On the new Mac, verify `which -a node` and `which -a bun` each list exactly one (mise's)
+- [x] 7.1 Measure startup with ten `zsh -i -c exit` runs and verify the median is under 100ms (use `zprof` to find the cost if not)
+- [x] 7.2 On the new Mac, verify `which -a node` and `which -a bun` each list exactly one (mise's)
 
 ## Workflow follow-up
 
