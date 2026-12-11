@@ -1,0 +1,33 @@
+#!/usr/bin/env zsh
+# loc [-h] [ext...]: count lines of code here, per file extension.
+# In a git repository it counts tracked files; elsewhere, files not ignored by
+# .gitignore. Binary files are skipped. `loc ts tsx` counts only those types.
+emulate -L zsh
+if [[ $1 == (-h|--help) ]]; then
+  print 'usage: loc [ext...]   e.g. loc, loc ts tsx'
+  return
+fi
+
+local -a specs=( ${${@#.}/#/*.} )  # ts .ts -> *.ts
+local -a opts=(-I -c -z)
+git rev-parse --is-inside-work-tree &>/dev/null || opts+=(--no-index --exclude-standard)
+
+local -A lines files
+local line file count ext
+integer total_lines total_files
+while IFS= read -r line; do
+  file=${line%%$'\0'*} count=${line#*$'\0'}
+  ext=${file:t:e}
+  [[ -n $ext ]] || ext="(none)"
+  (( lines[$ext] += count, files[$ext] += 1, total_lines += count, total_files += 1 ))
+done < <(git grep $opts '' -- ${specs:-.})
+
+if (( ! total_files )); then
+  print -u2 'loc: no text files found'
+  return 1
+fi
+printf '%-16s %8s %10s\n' EXT FILES LINES
+for ext in ${(k)lines}; do
+  printf '%-16s %8d %10d\n' $ext $files[$ext] $lines[$ext]
+done | sort -k3 -nr
+printf '%-16s %8d %10d\n' TOTAL $total_files $total_lines
