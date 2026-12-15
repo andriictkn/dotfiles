@@ -40,7 +40,7 @@ Or by hand: clone this repository anywhere, then run `./bootstrap.sh` in it. It 
 | `zsh/` | `~/.zshenv`, `~/.zshrc`, `~/.config/zsh/` | PATH, history, completion, typing aids, prompt. Functions go one per file in `~/.config/zsh/functions`, aliases in `~/.config/zsh/aliases.zsh`. |
 | `mise/` | `~/.config/mise/config.toml` | Default Node LTS, Java Temurin 25, latest Bun. |
 | `starship/` | `~/.config/starship.toml` | Prompt: directory, git, tool versions, red `❯` after a failure. |
-| `git/` | `~/.gitconfig` | `main` branch, rebase on pull, push sets upstream. |
+| `git/` | `~/.gitconfig`, `~/.config/git/ignore` | `main` branch, rebase on pull, push sets upstream. Files ignored in every repository, such as `.DS_Store`. |
 
 Not in the repository:
 

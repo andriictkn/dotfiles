@@ -1,0 +1,8 @@
+# Ignored in every repository on this Mac (git reads ~/.config/git/ignore
+# by default). Project-specific files belong in that project's .gitignore.
+
+# macOS Finder metadata
+.DS_Store
+
+# Claude Code's per-user settings
+**/.claude/settings.local.json
