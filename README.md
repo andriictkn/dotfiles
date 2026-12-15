@@ -59,6 +59,8 @@ Not in the repository:
 | Ctrl-T | Insert a file path |
 | Alt-C | Change into a directory |
 
+Type a directory on its own to go there: `..`, `../..`, `~/dev`.
+
 History keeps 100,000 commands, shared across tabs. Start a command with a space to keep it out.
 
 ## Tool versions

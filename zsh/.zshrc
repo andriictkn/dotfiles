@@ -33,6 +33,9 @@ setopt HIST_SAVE_NO_DUPS
 setopt HIST_IGNORE_SPACE      # ` cmd` is not saved
 setopt HIST_REDUCE_BLANKS
 
+# --- Navigation ------------------------------------------------------------
+setopt AUTO_CD                # type a directory (.., ~/dev) to cd into it
+
 _zt completion
 # --- Completion --------------------------------------------------------------
 fpath=(
