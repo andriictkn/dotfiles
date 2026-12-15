@@ -13,7 +13,7 @@ On an Apple Silicon Mac, paste into Terminal:
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/andriictkn/dotfiles/main/install.sh)"
 ```
 
-It asks where to clone the dotfiles (Enter for `~/.dotfiles`; `~/…` and paths relative to your home folder work too), installs [Homebrew](https://brew.sh) if it is missing, clones this repository over https and runs its `bootstrap.sh`. To skip the question, set the folder first:
+It asks where to clone the dotfiles (Enter for `~/dev/dotfiles`; `~/…` and paths relative to your home folder work too), installs [Homebrew](https://brew.sh) if it is missing, clones this repository over https and runs its `bootstrap.sh`. To skip the question, set the folder first:
 
 ```bash
 DOTFILES_DIR=~/code/dotfiles /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/andriictkn/dotfiles/main/install.sh)"
