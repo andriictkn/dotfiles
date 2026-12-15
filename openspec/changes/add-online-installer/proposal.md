@@ -8,7 +8,7 @@ Setting up a new Mac takes four manual steps: install Homebrew from brew.sh, pic
 
 - New `install.sh` at the repository root, run with
   `/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/andriictkn/dotfiles/main/install.sh)"`.
-  It refuses anything but macOS on Apple Silicon, asks where to clone the dotfiles (default `~/.dotfiles`), installs Homebrew if missing, clones over https (or pulls if that folder already holds this repository), runs the clone's `bootstrap.sh`, and prints where the dotfiles are and how to switch the remote to SSH.
+  It refuses anything but macOS on Apple Silicon, asks where to clone the dotfiles (default `~/dev/dotfiles`), installs Homebrew if missing, clones over https (or pulls if that folder already holds this repository), runs the clone's `bootstrap.sh`, and prints where the dotfiles are and how to switch the remote to SSH.
 - `DOTFILES_DIR` skips the question; without a terminal the default is used.
 - `bootstrap.sh` installs Homebrew with the official installer when it is missing, instead of stopping.
 - README "Install": the one-liner first, then the clone-location question and `DOTFILES_DIR`, a "download, read, then run" alternative, and the manual steps.

@@ -33,15 +33,15 @@ The command Homebrew itself uses. The script is downloaded completely before it 
 
 ### Clone location
 
-Order: `DOTFILES_DIR` if set (no question); otherwise, if stdin is a terminal and `/dev/tty` is readable, ask `Clone the dotfiles to [~/.dotfiles]:`; otherwise use the default silently. The answer is normalised once:
-- empty → `~/.dotfiles`;
+Order: `DOTFILES_DIR` if set (no question); otherwise, if stdin is a terminal and `/dev/tty` is readable, ask `Clone the dotfiles to [~/dev/dotfiles]:`; otherwise use the default silently. The answer is normalised once:
+- empty → `~/dev/dotfiles`;
 - `~` or `~/…` → `$HOME` plus the rest;
 - absolute → as is;
 - relative → under `$HOME` (the script may be started from any directory, and `~` is the user's mental anchor).
 
 A trailing `/` is dropped and the parent directory is created with `mkdir -p`.
 
-Default `~/.dotfiles`: a common, hidden location that keeps `~` tidy. Alternative: `~/dotfiles` (visible) or `~/dev/dotfiles` (assumes a layout).
+Default `~/dev/dotfiles`: next to the user's other projects in `~/dev`, which the installer creates if it is missing. Alternatives: `~/dev/dotfiles` (hidden, keeps `~` tidy, but easy to forget where the clone is) or `~/dotfiles` (visible, but one more folder at the top of `~`).
 
 ### Existing directory
 
@@ -66,8 +66,8 @@ then `eval "$(/opt/homebrew/bin/brew shellenv)"`. `install.sh` needs it before c
 `install.sh` runs `bash "$dir/bootstrap.sh"`, so the bootstrap from the freshly cloned or pulled revision does the rest. It then prints:
 
 ```
-==> Dotfiles are in ~/.dotfiles
-    To push over SSH later: git -C ~/.dotfiles remote set-url origin git@github.com:andriictkn/dotfiles.git
+==> Dotfiles are in ~/dev/dotfiles
+    To push over SSH later: git -C ~/dev/dotfiles remote set-url origin git@github.com:andriictkn/dotfiles.git
 ```
 
 ## Risks / Trade-offs

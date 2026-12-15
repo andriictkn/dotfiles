@@ -8,7 +8,7 @@ set -euo pipefail
 
 REPO_URL=${DOTFILES_REPO:-https://github.com/andriictkn/dotfiles.git}
 SSH_URL=git@github.com:andriictkn/dotfiles.git
-DEFAULT_DIR="~/.dotfiles"
+DEFAULT_DIR="~/dev/dotfiles"
 
 say() { printf '==> %s\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
